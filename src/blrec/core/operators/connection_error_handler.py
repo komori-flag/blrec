@@ -42,19 +42,17 @@ class ConnectionErrorHandler(AsyncCooperationMixin):
             scheduler: Optional[abc.SchedulerBase] = None,
         ) -> abc.DisposableBase:
             def on_error(exc: Exception) -> None:
-                try:
-                    raise exc
-                except (
-                    aiohttp.ClientConnectionError,
-                    requests.exceptions.ConnectionError,
-                ) as e:
-                    logger.warning(repr(e))
-                    if self._wait_for_connection_error():
-                        observer.on_error(exc)
-                    else:
+                if isinstance(
+                    exc,
+                    (
+                        aiohttp.ClientConnectionError,
+                        requests.exceptions.ConnectionError,
+                    ),
+                ):
+                    logger.warning(repr(exc))
+                    if not self._wait_for_connection_error():
                         observer.on_completed()
-                except Exception:
-                    pass
+                        return
                 observer.on_error(exc)
 
             return source.subscribe(

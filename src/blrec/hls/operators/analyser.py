@@ -44,14 +44,14 @@ class Analyser:
         video_profile = next(
             (
                 stream
-                for stream in profile['streams']
+                for stream in profile.get('streams', [])
                 if stream.get('codec_type') == 'video'
             ),
             None,
         )
+        # Keep the previously known resolution: the probe result may lack the
+        # video stream when it only contains an incomplete init section.
         if video_profile is None:
-            self._video_width = 0
-            self._video_height = 0
             return
         self._video_width = video_profile['width']
         self._video_height = video_profile['height']

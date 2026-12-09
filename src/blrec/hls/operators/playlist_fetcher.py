@@ -53,6 +53,7 @@ class PlaylistFetcher(SupportDebugMixin):
                     except Exception as e:
                         logger.warning(f'Failed to fetch playlist: {repr(e)}')
                         observer.on_error(e)
+                        return
                     else:
                         if self._debug:
                             playlist_debug_file.write(content + '\n')

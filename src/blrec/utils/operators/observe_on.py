@@ -38,7 +38,7 @@ def observe_on_new_thread(
                 queue.put(lambda: observer.on_error(exc))
 
             def on_completed() -> None:
-                queue.put(lambda: observer.on_completed)
+                queue.put(lambda: observer.on_completed())
 
             def dispose() -> None:
                 nonlocal disposed

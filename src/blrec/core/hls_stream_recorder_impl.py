@@ -1,5 +1,6 @@
 from typing import Optional
 
+import requests
 from loguru import logger
 from reactivex.scheduler import NewThreadScheduler
 
@@ -46,10 +47,17 @@ class HLSStreamRecorderImpl(StreamRecorderImpl):
             duration_limit=duration_limit,
         )
 
-        self._playlist_fetcher = hls_ops.PlaylistFetcher(self._live, self._session)
+        # The playlist and the segment are fetched on different threads, and
+        # requests.Session is not thread-safe, so use a session for each of
+        # them.
+        self._playlist_session = requests.Session()
+        self._segment_session = requests.Session()
+        self._playlist_fetcher = hls_ops.PlaylistFetcher(
+            self._live, self._playlist_session
+        )
         self._playlist_resolver = hls_ops.PlaylistResolver(self._stream_url_resolver)
         self._segment_fetcher = hls_ops.SegmentFetcher(
-            self._live, self._session, self._stream_url_resolver
+            self._live, self._segment_session, self._stream_url_resolver
         )
         self._segment_dumper = hls_ops.SegmentDumper(self._path_provider)
         self._playlist_dumper = hls_ops.PlaylistDumper(self._segment_dumper)
@@ -79,7 +87,7 @@ class HLSStreamRecorderImpl(StreamRecorderImpl):
         self._prober.profiles.subscribe(self._on_profile_updated)
         self._segment_dumper.file_opened.subscribe(self._on_video_file_opened)
         self._segment_dumper.file_closed.subscribe(self._on_video_file_closed)
-        self._playlist_dumper.segments_lost.subscribe(self._on_duration_lost)
+        self._playlist_dumper.duration_lost.subscribe(self._on_duration_lost)
         self._recording_monitor.interrupted.subscribe(self._on_recording_interrupted)
         self._recording_monitor.recovered.subscribe(self._on_recording_recovered)
 

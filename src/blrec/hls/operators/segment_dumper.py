@@ -84,20 +84,18 @@ class SegmentDumper:
         self, prev_init_item: Optional[InitSectionData], curr_init_item: InitSectionData
     ) -> bool:
         if prev_init_item is None:
-            curr_profile = ffprobe(curr_init_item.payload)
-            logger.debug(f'current init section profile: {curr_profile}')
             return True
-
-        prev_profile = ffprobe(prev_init_item.payload)
-        logger.debug(f'previous init section profile: {prev_profile}')
-        curr_profile = ffprobe(curr_init_item.payload)
-        logger.debug(f'current init section profile: {curr_profile}')
 
         if prev_init_item.payload == curr_init_item.payload:
             logger.debug('the current init section is identical to the previous one')
             return False
 
         try:
+            prev_profile = ffprobe(prev_init_item.payload)
+            logger.debug(f'previous init section profile: {prev_profile}')
+            curr_profile = ffprobe(curr_init_item.payload)
+            logger.debug(f'current init section profile: {curr_profile}')
+
             prev_video_profile = next(
                 s for s in prev_profile['streams'] if s['codec_type'] == 'video'
             )
@@ -114,6 +112,12 @@ class SegmentDumper:
             logger.warning(
                 'Cannot identify the video/audio streams in the init section '
                 'profiles (the stream layout may have changed); splitting the file'
+            )
+            return True
+        except Exception as e:
+            logger.warning(
+                'Failed to probe the init section profiles: '
+                f'{repr(e)}; splitting the file'
             )
             return True
 
@@ -158,21 +162,21 @@ class SegmentDumper:
                 nonlocal last_init_item
                 split_file = False
 
-                if isinstance(item, InitSectionData):
-                    if self._is_redundant(last_init_item, item):
-                        return
-                    split_file = self._must_split_file(last_init_item, item)
-                    last_init_item = item
-
-                if not split_file:
-                    split_file = self._need_split_file(item)
-
-                if split_file:
-                    self._close_file()
-                    self._reset()
-                    self._open_file()
-
                 try:
+                    if isinstance(item, InitSectionData):
+                        if self._is_redundant(last_init_item, item):
+                            return
+                        split_file = self._must_split_file(last_init_item, item)
+                        last_init_item = item
+
+                    if not split_file:
+                        split_file = self._need_split_file(item)
+
+                    if split_file:
+                        self._close_file()
+                        self._reset()
+                        self._open_file()
+
                     if split_file and not isinstance(item, InitSectionData):
                         assert last_init_item is not None
                         offset, size = self._write_data(last_init_item)

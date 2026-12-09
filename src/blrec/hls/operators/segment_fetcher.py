@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from typing import Optional, Union
+from typing import Final, Optional, Union
 
 import attr
 import m3u8
@@ -52,6 +52,8 @@ class SegmentData:
 
 
 class SegmentFetcher:
+    _MAX_INIT_SECTION_CHECKS: Final[int] = 5
+
     def __init__(
         self,
         live: Live,
@@ -86,6 +88,7 @@ class SegmentFetcher:
             def on_next(seg: m3u8.Segment) -> None:
                 nonlocal attempts, last_segment
                 url: str = ''
+                data = b''
 
                 try:
                     if hasattr(seg, 'init_section') and (
@@ -96,9 +99,10 @@ class SegmentFetcher:
                     ):
                         url = seg.init_section.absolute_uri
                         data = self._fetch_segment(url)
-                        while True:
+                        for _ in range(self._MAX_INIT_SECTION_CHECKS):
                             time.sleep(1)
-                            if (_data := self._fetch_segment(url)) == data:
+                            _data = self._fetch_segment(url)
+                            if _data == data:
                                 logger.debug(
                                     'Init section checked: '
                                     f'crc32 of previous data: {cksum(data)}, '
@@ -106,15 +110,27 @@ class SegmentFetcher:
                                     f'init section url: {url}'
                                 )
                                 break
-                            else:
-                                logger.debug(
-                                    'Init section corrupted: '
-                                    f'crc32 of previous data: {cksum(data)}, '
-                                    f'crc32 of current data: {cksum(_data)}, '
-                                    f'init section url: {url}'
-                                )
-                                data = _data
-                        observer.on_next(InitSectionData(segment=seg, payload=data))
+                            logger.debug(
+                                'Init section corrupted: '
+                                f'crc32 of previous data: {cksum(data)}, '
+                                f'crc32 of current data: {cksum(_data)}, '
+                                f'init section url: {url}'
+                            )
+                            data = _data
+                        else:
+                            logger.warning(
+                                'The init section could not be verified '
+                                f'after {self._MAX_INIT_SECTION_CHECKS} checks, '
+                                f'using the latest data: {url}'
+                            )
+                        # An error raised by a downstream operator does not mean
+                        # that fetching failed, so it must not be handled as a
+                        # fetch error (which would reset the stream url).
+                        try:
+                            observer.on_next(InitSectionData(segment=seg, payload=data))
+                        except Exception as exc:
+                            observer.on_error(exc)
+                            return
                     last_segment = seg
 
                     url = seg.absolute_uri
@@ -143,15 +159,21 @@ class SegmentFetcher:
                     else:
                         raise SegmentDataCorrupted(url)
                 except Exception as exc:
-                    logger.warning(
-                        'Failed to fetch segment: {}\n{}', url, format_exception(exc)
-                    )
+                    self._log_fetch_error(url, exc)
                     attempts += 1
                     if attempts > 3:
                         attempts = 0
                         observer.on_error(FetchSegmentError(exc))
-                else:
+                    return
+
+                # An error raised by a downstream operator does not mean that
+                # fetching failed, so it must not be handled as a fetch error
+                # (which would reset the stream url).
+                try:
                     observer.on_next(SegmentData(segment=seg, payload=data))
+                except Exception as exc:
+                    observer.on_error(exc)
+                else:
                     attempts = 0
 
             def dispose() -> None:
@@ -188,6 +210,17 @@ class SegmentFetcher:
             raise
         else:
             return response.content
+
+    def _log_fetch_error(self, url: str, exc: Exception) -> None:
+        if isinstance(exc, requests.exceptions.HTTPError):
+            # expected when the segment or the stream url has expired
+            logger.debug(
+                'Failed to fetch segment: {}\n{}', url, format_exception(exc)
+            )
+        else:
+            logger.warning(
+                'Failed to fetch segment: {}\n{}', url, format_exception(exc)
+            )
 
     def _should_retry(self, exc: Exception) -> bool:
         if isinstance(exc, FetchSegmentError):

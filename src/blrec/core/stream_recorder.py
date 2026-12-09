@@ -294,7 +294,9 @@ class StreamRecorder(
         available = False  # debounce
         while True:
             try:
-                await self._impl._live.get_live_stream_url(stream_format='fmp4')
+                await self._impl._live.get_live_stream_url(
+                    self.quality_number, stream_format='fmp4'
+                )
             except Exception:
                 available = False
                 if time.monotonic() > end_time:

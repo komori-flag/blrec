@@ -4,7 +4,7 @@ import io
 from copy import deepcopy
 from decimal import Decimal
 from pathlib import PurePath
-from typing import Optional, Tuple, Union, cast
+from typing import Final, Optional, Tuple, Union, cast
 
 import m3u8
 from loguru import logger
@@ -17,6 +17,10 @@ from .segment_dumper import SegmentDumper
 from .segment_fetcher import InitSectionData, SegmentData
 
 __all__ = ('PlaylistDumper',)
+
+# A gap larger than this is considered a sequence number reset (a different
+# stream numbering or a cdns switch) instead of a real lost duration.
+_MAX_PLAUSIBLE_LOST_DURATION: Final[Decimal] = Decimal(24 * 60 * 60)
 
 
 class PlaylistDumper:
@@ -36,7 +40,7 @@ class PlaylistDumper:
         self._file_opened: Subject[Tuple[str, int]] = Subject()
         self._file_closed: Subject[str] = Subject()
         self._duration_updated: Subject[float] = Subject()
-        self._segments_lost: Subject[int] = Subject()
+        self._duration_lost: Subject[float] = Subject()
 
         self._reset()
 
@@ -47,6 +51,7 @@ class PlaylistDumper:
         self._last_segment: Optional[m3u8.Segment] = None
         self._last_seq_num: Optional[int] = None
         self._num_of_segments_lost: int = 0
+        self._lost_duration: Decimal = Decimal()
 
     @property
     def path(self) -> str:
@@ -73,8 +78,8 @@ class PlaylistDumper:
         return self._duration_updated
 
     @property
-    def segments_lost(self) -> Observable[int]:
-        return self._segments_lost
+    def duration_lost(self) -> Observable[float]:
+        return self._duration_lost
 
     def __call__(
         self, source: Observable[Union[InitSectionData, SegmentData]]
@@ -120,9 +125,19 @@ class PlaylistDumper:
         if self._last_seq_num is not None:
             if self._last_seq_num + 1 != curr_seq_num:
                 seg.discontinuity = True
-            if self._last_seq_num + 1 < curr_seq_num:
-                self._num_of_segments_lost += curr_seq_num - self._last_seq_num - 1
-                self._segments_lost.on_next(self._num_of_segments_lost)
+            num_lost = curr_seq_num - self._last_seq_num - 1
+            if num_lost > 0:
+                lost_duration = Decimal(str(item.segment.duration or 0)) * num_lost
+                if lost_duration > _MAX_PLAUSIBLE_LOST_DURATION:
+                    logger.warning(
+                        'The segment sequence number jumped implausibly '
+                        f'(last: {self._last_seq_num}, current: {curr_seq_num}), '
+                        'the lost duration will not be counted'
+                    )
+                else:
+                    self._num_of_segments_lost += num_lost
+                    self._lost_duration += lost_duration
+                    self._duration_lost.on_next(float(self._lost_duration))
 
         assert self._file is not None
         self._file.write(seg.dumps(self._last_segment) + '\n')

@@ -126,10 +126,13 @@ class StreamURLResolver(AsyncCooperationMixin):
     def _can_resue_url(self, params: StreamParams) -> bool:
         if params == self._stream_params and self._stream_url:
             try:
-                response = self._session.get(
-                    self._stream_url, stream=True, headers=self._live.headers, timeout=3
-                )
-                response.raise_for_status()
+                with self._session.get(
+                    self._stream_url,
+                    stream=True,
+                    headers=self._live.headers,
+                    timeout=3,
+                ) as response:
+                    response.raise_for_status()
             except Exception:
                 return False
             else:
