@@ -97,15 +97,25 @@ class SegmentDumper:
             logger.debug('the current init section is identical to the previous one')
             return False
 
-        prev_video_profile = prev_profile['streams'][0]
-        prev_audio_profile = prev_profile['streams'][1]
-        assert prev_video_profile['codec_type'] == 'video'
-        assert prev_audio_profile['codec_type'] == 'audio'
-
-        curr_video_profile = curr_profile['streams'][0]
-        curr_audio_profile = curr_profile['streams'][1]
-        assert curr_video_profile['codec_type'] == 'video'
-        assert curr_audio_profile['codec_type'] == 'audio'
+        try:
+            prev_video_profile = next(
+                s for s in prev_profile['streams'] if s['codec_type'] == 'video'
+            )
+            prev_audio_profile = next(
+                s for s in prev_profile['streams'] if s['codec_type'] == 'audio'
+            )
+            curr_video_profile = next(
+                s for s in curr_profile['streams'] if s['codec_type'] == 'video'
+            )
+            curr_audio_profile = next(
+                s for s in curr_profile['streams'] if s['codec_type'] == 'audio'
+            )
+        except (KeyError, StopIteration):
+            logger.warning(
+                'Cannot identify the video/audio streams in the init section '
+                'profiles (the stream layout may have changed); splitting the file'
+            )
+            return True
 
         if (
             prev_video_profile['codec_name'] != curr_video_profile['codec_name']

@@ -21,6 +21,23 @@ app: Application = None  # type: ignore  # bypass flake8 F821
 
 router = APIRouter(prefix='/api/v1/tasks', tags=['tasks'])
 
+# The web UI renders the first stream as video and the second as audio, while
+# ffprobe reports streams in the order they appear in the init section (audio
+# may come first). Order the streams only at the API boundary; the recorder
+# itself looks them up by codec type.
+_STREAM_TYPE_ORDER = {'video': 0, 'audio': 1}
+
+
+def _order_streams_for_ui(profile: StreamProfile) -> StreamProfile:
+    normalized = profile.copy()
+    streams = normalized.get('streams')
+    if streams:
+        normalized['streams'] = sorted(
+            streams,
+            key=lambda stream: _STREAM_TYPE_ORDER.get(stream.get('codec_type', ''), 2),
+        )
+    return normalized
+
 
 @router.get('/data')
 async def get_task_data(
@@ -62,7 +79,7 @@ async def get_task_metadata(room_id: int) -> Dict[str, Any]:
 
 @router.get('/{room_id}/profile', responses={**not_found_responses})
 async def get_task_stream_profile(room_id: int) -> StreamProfile:
-    return app.get_task_stream_profile(room_id)
+    return _order_streams_for_ui(app.get_task_stream_profile(room_id))
 
 
 @router.get('/{room_id}/videos', responses={**not_found_responses})
