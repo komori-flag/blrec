@@ -1,4 +1,4 @@
-from queue import Queue
+from queue import Full, Queue
 from threading import Thread, current_thread
 from typing import Any, Callable, Dict, Optional, TypeVar
 
@@ -7,6 +7,8 @@ from reactivex import Observable, abc
 from reactivex.disposable import CompositeDisposable, Disposable, SerialDisposable
 
 _T = TypeVar('_T')
+
+_STOP = object()
 
 
 def observe_on_new_thread(
@@ -21,29 +23,57 @@ def observe_on_new_thread(
         ) -> abc.DisposableBase:
             disposed = False
             subscription = SerialDisposable()
-            queue: Queue[Callable[..., Any]] = Queue(maxsize=queue_size or 0)
+            queue: Queue[Any] = Queue(maxsize=queue_size or 0)
 
             def run() -> None:
                 with logger.contextualize(**(logger_context or {})):
                     while not disposed:
-                        queue.get()()
+                        item = queue.get()
+                        if item is _STOP:
+                            return
+                        item()
 
             thread = Thread(target=run, name=thread_name, daemon=True)
             thread.start()
 
+            def enqueue(item: Any) -> None:
+                # Do not block forever when the queue is full: the consumer
+                # thread exits on disposal and would never drain the queue.
+                while not disposed:
+                    try:
+                        queue.put(item, timeout=0.5)
+                    except Full:
+                        continue
+                    else:
+                        return
+
+            def deliver_terminal(callback: Callable[[], None]) -> None:
+                # The downstream completion/error handler may synchronously
+                # stop the recorder, which disposes this operator and joins
+                # the consumer thread. Deliver the notification on a separate
+                # thread so that the consumer thread can exit.
+                Thread(
+                    target=callback,
+                    name=f'{thread_name or "ObserveOn"}::Terminal',
+                    daemon=True,
+                ).start()
+
             def on_next(value: _T) -> None:
-                queue.put(lambda: observer.on_next(value))
+                enqueue(lambda: observer.on_next(value))
 
             def on_error(exc: Exception) -> None:
-                queue.put(lambda: observer.on_error(exc))
+                enqueue(lambda: deliver_terminal(lambda: observer.on_error(exc)))
 
             def on_completed() -> None:
-                queue.put(lambda: observer.on_completed())
+                enqueue(lambda: deliver_terminal(observer.on_completed))
 
             def dispose() -> None:
                 nonlocal disposed
                 disposed = True
-                queue.put(lambda: None)
+                try:
+                    queue.put_nowait(_STOP)
+                except Full:
+                    pass
                 if thread is not current_thread():
                     thread.join()
 

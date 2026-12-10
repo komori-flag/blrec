@@ -122,6 +122,7 @@ class HLSStreamRecorderImpl(StreamRecorderImpl):
         return self._cutter.cut_stream()
 
     def _on_start(self) -> None:
+        self._analyser.reset()
         self._ff_metadata_dumper.enable()
 
     def _on_stop(self) -> None:

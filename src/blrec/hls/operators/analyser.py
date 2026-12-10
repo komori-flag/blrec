@@ -33,10 +33,10 @@ class Analyser:
         self._segment_dumper = segment_dumper
         self._prober = prober
 
-        self._reset()
+        self.reset()
         self._prober.profiles.subscribe(self._on_profile_updated)
 
-    def _reset(self) -> None:
+    def reset(self) -> None:
         self._video_width: int = 0
         self._video_height: int = 0
 
@@ -79,15 +79,12 @@ class Analyser:
             disposed = False
             subscription = SerialDisposable()
 
-            self._reset()
-
             def on_next(item: Union[InitSectionData, SegmentData]) -> None:
                 observer.on_next(item)
 
             def dispose() -> None:
                 nonlocal disposed
                 disposed = True
-                self._reset()
 
             subscription.disposable = source.subscribe(
                 on_next, observer.on_error, observer.on_completed, scheduler=scheduler

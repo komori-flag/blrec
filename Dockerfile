@@ -6,7 +6,7 @@ WORKDIR /app
 VOLUME ["/cfg", "/log", "/rec"]
 
 COPY src src/
-COPY setup.py setup.cfg pyproject.toml ./
+COPY setup.py setup.cfg pyproject.toml LICENSE ./
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ffmpeg build-essential python3-dev && \

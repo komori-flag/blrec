@@ -121,21 +121,38 @@ class SegmentDumper:
             )
             return True
 
-        if (
-            prev_video_profile['codec_name'] != curr_video_profile['codec_name']
-            or prev_video_profile['width'] != curr_video_profile['width']
-            or prev_video_profile['height'] != curr_video_profile['height']
-            or prev_video_profile['coded_width'] != curr_video_profile['coded_width']
-            or prev_video_profile['coded_height'] != curr_video_profile['coded_height']
-        ):
+        try:
+            video_changed = (
+                prev_video_profile['codec_name']
+                != curr_video_profile['codec_name']
+                or prev_video_profile['width'] != curr_video_profile['width']
+                or prev_video_profile['height'] != curr_video_profile['height']
+                or prev_video_profile['coded_width']
+                != curr_video_profile['coded_width']
+                or prev_video_profile['coded_height']
+                != curr_video_profile['coded_height']
+            )
+            audio_changed = (
+                prev_audio_profile['codec_name']
+                != curr_audio_profile['codec_name']
+                or prev_audio_profile['channels']
+                != curr_audio_profile['channels']
+                or prev_audio_profile['sample_rate']
+                != curr_audio_profile['sample_rate']
+                or prev_audio_profile.get('bit_rate')
+                != curr_audio_profile.get('bit_rate')
+            )
+        except KeyError:
+            logger.warning(
+                'Cannot compare the video/audio stream parameters in the init '
+                'section profiles (the profile is incomplete); splitting the file'
+            )
+            return True
+
+        if video_changed:
             logger.warning('Video parameters changed')
 
-        if (
-            prev_audio_profile['codec_name'] != curr_audio_profile['codec_name']
-            or prev_audio_profile['channels'] != curr_audio_profile['channels']
-            or prev_audio_profile['sample_rate'] != curr_audio_profile['sample_rate']
-            or prev_audio_profile.get('bit_rate') != curr_audio_profile.get('bit_rate')
-        ):
+        if audio_changed:
             logger.warning('Audio parameters changed')
 
         logger.debug(

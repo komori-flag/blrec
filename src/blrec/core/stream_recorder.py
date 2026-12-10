@@ -4,6 +4,7 @@ from typing import Iterator, Optional
 
 from loguru import logger
 
+from blrec.bili.exceptions import NoStreamQualityAvailable
 from blrec.bili.live import Live
 from blrec.bili.live_monitor import LiveMonitor
 from blrec.bili.typing import QualityNumber, StreamFormat
@@ -286,6 +287,9 @@ class StreamRecorder(
     async def on_stream_recording_recovered(self, timestamp: float) -> None:
         await self._emit('stream_recording_recovered', timestamp)
 
+    async def on_duration_lost(self, duration: float) -> None:
+        await self._emit('duration_lost', duration)
+
     async def on_stream_recording_completed(self) -> None:
         await self._emit('stream_recording_completed')
 
@@ -297,6 +301,13 @@ class StreamRecorder(
                 await self._impl._live.get_live_stream_url(
                     self.quality_number, stream_format='fmp4'
                 )
+            except NoStreamQualityAvailable:
+                # The fmp4 stream is available, just not at the configured
+                # quality; the stream url resolver will fall back to another
+                # quality.
+                if available:
+                    return True
+                available = True
             except Exception:
                 available = False
                 if time.monotonic() > end_time:

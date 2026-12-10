@@ -76,6 +76,9 @@ class DanmakuDumper(
         self._path: Optional[str] = None
         self._files: List[str] = []
         self._statistics = Statistics(interval=60)
+        self._delta: float = 0
+        self._interruption_duration: float = 0
+        self._lost_duration: float = 0
 
     @property
     def danmu_total(self) -> int:
@@ -121,7 +124,9 @@ class DanmakuDumper(
         self, video_path: str, record_start_time: int
     ) -> None:
         with self._lock:
-            self._delta: float = 0
+            self._delta = 0
+            self._interruption_duration = 0
+            self._lost_duration = 0
             self._record_start_time: int = record_start_time
             self._stream_recording_interrupted: bool = False
             self._path = danmaku_path(video_path)
@@ -147,10 +152,14 @@ class DanmakuDumper(
 
     async def on_stream_recording_recovered(self, timestamp: float) -> None:
         self._recovered_timestamp = timestamp
-        self._delta += -float(
-            Decimal(str(self._recovered_timestamp))
-            - Decimal(str(self._interrupted_timestamp))
+        self._interruption_duration += max(
+            float(
+                Decimal(str(self._recovered_timestamp))
+                - Decimal(str(self._interrupted_timestamp))
+            ),
+            0.0,
         )
+        self._update_delta()
         self._stream_recording_interrupted = False
         self._logger.debug(
             'Stream recording recovered, '
@@ -159,7 +168,14 @@ class DanmakuDumper(
 
     async def on_duration_lost(self, duration: float) -> None:
         self._logger.debug(f'Total duration lost: ≈ {(duration)} s')
-        self._delta = -duration
+        self._lost_duration = duration
+        self._update_delta()
+
+    def _update_delta(self) -> None:
+        # A segment sequence gap and an interruption/recovery pair may
+        # describe the same outage, so use the larger cumulative offset
+        # instead of summing the two.
+        self._delta = -max(self._interruption_duration, self._lost_duration)
 
     def _start_dumping(self) -> None:
         self._create_dump_task()

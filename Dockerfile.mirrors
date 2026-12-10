@@ -6,7 +6,7 @@ WORKDIR /app
 VOLUME ["/cfg", "/log", "/rec"]
 
 COPY src src/
-COPY setup.py setup.cfg pyproject.toml ./
+COPY setup.py setup.cfg pyproject.toml LICENSE ./
 
 RUN for f in /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources; do \
         [ -f "$f" ] && sed -i \

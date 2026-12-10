@@ -297,8 +297,8 @@ class Live:
         current_qns = jsonpath(codecs, '$[*].current_qn')
         # Some (reverse proxied) api endpoints don't provide these fields, and
         # then the returned stream url is all we can rely on.
-        if accept_qns and current_qns:
-            if not all(q in accept_qns for q in current_qns):
+        if accept_qns:
+            if current_qns and not all(q in accept_qns for q in current_qns):
                 logger.warning(
                     'The current stream quality is not one of the accepted '
                     f'qualities: current: {current_qns}, accepted: {accept_qns}'

@@ -9,10 +9,6 @@ from blrec.utils.mixins import AsyncCooperationMixin
 
 __all__ = ('PathProvider',)
 
-# The extension of the returned path is just a placeholder: the flv stream
-# recorder keeps it, while the hls one writes the same name with .m4s/.m3u8.
-_RECORDING_SUFFIXES = ('.flv', '.m4s', '.m3u8')
-
 
 class PathProvider(AsyncCooperationMixin):
     def __init__(self, live: Live, out_dir: str, path_template: str) -> None:
@@ -48,7 +44,7 @@ class PathProvider(AsyncCooperationMixin):
         )
         os.makedirs(os.path.dirname(pathname), exist_ok=True)
         root, ext = os.path.splitext(pathname)
-        while any(os.path.exists(root + suffix) for suffix in _RECORDING_SUFFIXES):
+        while self._path_conflicts(root):
             m = re.search(r'_\((\d+)\)$', root)
             if m is None:
                 root += '_(1)'
@@ -57,3 +53,20 @@ class PathProvider(AsyncCooperationMixin):
         pathname = root + ext
 
         return pathname
+
+    @staticmethod
+    def _path_conflicts(root: str) -> bool:
+        """Check files sharing the stem, not just the recording extension.
+
+        The hls recorder writes .m4s/.m3u8, and the postprocessor may leave
+        .mp4, .xml, .jsonl etc. with the same stem. The returned extension is
+        just a placeholder.
+        """
+        directory, stem = os.path.split(root)
+        stem = os.path.normcase(stem)
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                name = os.path.normcase(entry.name)
+                if name == stem or name.startswith(stem + '.'):
+                    return True
+        return False

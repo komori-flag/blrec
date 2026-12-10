@@ -118,10 +118,8 @@ class SegmentFetcher:
                             )
                             data = _data
                         else:
-                            logger.warning(
-                                'The init section could not be verified '
-                                f'after {self._MAX_INIT_SECTION_CHECKS} checks, '
-                                f'using the latest data: {url}'
+                            raise SegmentDataCorrupted(
+                                f'the init section could not be verified: {url}'
                             )
                         # An error raised by a downstream operator does not mean
                         # that fetching failed, so it must not be handled as a
@@ -212,11 +210,11 @@ class SegmentFetcher:
             return response.content
 
     def _log_fetch_error(self, url: str, exc: Exception) -> None:
-        if isinstance(exc, requests.exceptions.HTTPError):
-            # expected when the segment or the stream url has expired
-            logger.debug(
-                'Failed to fetch segment: {}\n{}', url, format_exception(exc)
-            )
+        if isinstance(exc, (requests.exceptions.HTTPError, SegmentDataCorrupted)):
+            # Expected when the segment or the stream url has expired, or
+            # when the fetched data is corrupted. Format the full traceback
+            # only for unexpected errors.
+            logger.debug('Failed to fetch segment: {}: {}', url, exc)
         else:
             logger.warning(
                 'Failed to fetch segment: {}\n{}', url, format_exception(exc)

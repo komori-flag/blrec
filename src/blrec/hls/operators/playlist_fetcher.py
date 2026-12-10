@@ -57,14 +57,24 @@ class PlaylistFetcher(SupportDebugMixin):
                     else:
                         if self._debug:
                             playlist_debug_file.write(content + '\n')
-                        playlist = m3u8.loads(content, uri=url)
-                        if playlist.is_variant:
-                            url = self._get_best_quality_url(playlist)
-                            logger.debug('Playlist changed to variant playlist')
-                            on_next(url)
-                        else:
-                            observer.on_next(playlist)
-                            time.sleep(1)
+                        try:
+                            playlist = m3u8.loads(content, uri=url)
+                        except Exception as e:
+                            logger.warning(f'Failed to parse playlist: {repr(e)}')
+                            observer.on_error(e)
+                            return
+                        try:
+                            if playlist.is_variant:
+                                url = self._get_best_quality_url(playlist)
+                                logger.debug('Playlist changed to variant playlist')
+                                on_next(url)
+                            else:
+                                observer.on_next(playlist)
+                                time.sleep(1)
+                        except Exception as e:
+                            logger.warning(f'Failed to process playlist: {repr(e)}')
+                            observer.on_error(e)
+                            return
 
             def dispose() -> None:
                 nonlocal disposed

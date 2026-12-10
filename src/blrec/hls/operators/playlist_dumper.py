@@ -50,7 +50,6 @@ class PlaylistDumper:
         self._duration: Decimal = Decimal()
         self._last_segment: Optional[m3u8.Segment] = None
         self._last_seq_num: Optional[int] = None
-        self._num_of_segments_lost: int = 0
         self._lost_duration: Decimal = Decimal()
 
     @property
@@ -60,10 +59,6 @@ class PlaylistDumper:
     @property
     def duration(self) -> float:
         return float(self._duration)
-
-    @property
-    def num_of_segments_lost(self) -> int:
-        return self._num_of_segments_lost
 
     @property
     def file_opened(self) -> Observable[Tuple[str, int]]:
@@ -135,7 +130,6 @@ class PlaylistDumper:
                         'the lost duration will not be counted'
                     )
                 else:
-                    self._num_of_segments_lost += num_lost
                     self._lost_duration += lost_duration
                     self._duration_lost.on_next(float(self._lost_duration))
 
