@@ -1,5 +1,22 @@
 # 更新日志
 
+## 2.1.0
+
+- 修复 HLS 录制在 init section 流顺序变化时的异常：改为按 `codec_type` 查找音视频流
+- 修复断网时弹幕客户端整体崩溃、无法重启的问题
+- 修复 HLS 录制流程的可靠性问题：
+  - 下游异常不再被误报为抓取片段失败并重置流地址
+  - init section 校验失败时不再写入未校验数据
+  - 丢失时长按真实秒数统计，CDN 切换导致的序号跳变不再计入
+  - 停止/重订阅时不再出现线程互等或永久阻塞
+  - playlist 与 segment 使用独立 Session，修复连接泄漏
+- 修复录制文件命名冲突检测，覆盖 `.m4s`/`.m3u8`/`.mp4`/`.xml` 等
+- 修复画质校验：仅在 API 返回 `accept_qn` 时校验请求画质，反代端点直接使用返回的流地址
+- 修复弹幕时间偏移在同一次断流中被重复计算
+- 修复 Docker 构建：基础镜像升级到 bookworm，增加 `LICENSE` 复制
+- 固定 `bilibili-api-python == 17.2.1`，并将 `aiohttp` 限制在 `< 3.13.3`，
+  避免与 brotli 1.1.0 不兼容导致 `Can not decode content-encoding: br`
+
 ## 2.0.0-beta.5
 
 - 兼容长 room id
