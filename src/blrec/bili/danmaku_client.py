@@ -90,6 +90,12 @@ class DanmakuClient(EventEmitter[DanmakuListener], AsyncStoppableMixin):
                 )
         self._logger.debug(f'protover: {self._protover}')
 
+        # The connection is managed by bilibili-api's LiveDanmaku; these are
+        # only set once a start has been attempted, so the stop path must not
+        # assume they exist.
+        self.room: Optional[live.LiveDanmaku] = None
+        self._message_loop_task: Optional[asyncio.Task] = None
+
     @property
     def headers(self) -> Dict[str, str]:
         return self._headers
@@ -173,8 +179,9 @@ class DanmakuClient(EventEmitter[DanmakuListener], AsyncStoppableMixin):
         c = Credential(**credential_dict)
 
         # 创建room对象
-        self.room = live.LiveDanmaku(self._room_id, credential=c)
-        self.room.add_event_listener('ALL', self._dispatch_message)
+        room = live.LiveDanmaku(self._room_id, credential=c)
+        room.add_event_listener('ALL', self._dispatch_message)
+        self.room = room
 
         self._logger.debug('Connected to server')
         await self._emit('client_connected')
@@ -309,8 +316,17 @@ class DanmakuClient(EventEmitter[DanmakuListener], AsyncStoppableMixin):
             self._logger.debug('Danmu info updated')
 
     async def _disconnect(self) -> None:
-        await self._cancel_heartbeat_task()
-        await self._close_websocket()
+        room = self.room
+        if (
+            room is not None
+            and room.get_status() == live.LiveDanmaku.STATUS_ESTABLISHED
+        ):
+            try:
+                await room.disconnect()
+            except Exception as exc:
+                # LiveDanmaku.disconnect raises when the connection was already
+                # torn down, e.g. the connection attempt was just cancelled.
+                self._logger.debug(f'Failed to disconnect: {repr(exc)}')
         self._logger.debug('Disconnected from server')
         await self._emit('client_disconnected')
 
@@ -347,16 +363,24 @@ class DanmakuClient(EventEmitter[DanmakuListener], AsyncStoppableMixin):
         self._logger.debug('Created message loop')
 
     async def _terminate_message_loop(self) -> None:
-        self._message_loop_task.cancel()
-        if self.room.get_status() == 2:
-            await self.room.disconnect()
-        with suppress(asyncio.CancelledError):
-            await self._message_loop_task
+        task = self._message_loop_task
+        if task is None:
+            return
+        self._message_loop_task = None
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            # The task's done callback has already reported the failure.
+            self._logger.debug(f'Message loop failed: {repr(exc)}')
         self._logger.debug('Terminated message loop')
 
     @async_task_with_logger_context
     async def _message_loop(self) -> None:
         room = self.room
+        assert room is not None
 
         delay = -1
         while True:
