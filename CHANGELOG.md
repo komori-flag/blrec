@@ -1,5 +1,10 @@
 # 更新日志
 
+## 2.1.2
+
+- 修复停止弹幕客户端时的 `AttributeError: 'DanmakuClient' object has no attribute
+  '_heartbeat_task'`：停止监控、删除任务或修改设置重启弹幕客户端不再报错
+
 ## 2.1.1
 
 - 第三方库（bilibili-api 的弹幕连接、urllib3、websockets、uvicorn 等）使用标准库
