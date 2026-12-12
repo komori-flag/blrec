@@ -1,5 +1,12 @@
 # 更新日志
 
+## 2.1.1
+
+- 第三方库（bilibili-api 的弹幕连接、urllib3、websockets、uvicorn 等）使用标准库
+  `logging` 输出的日志，现在也会进入 blrec 的控制台和日志文件，并遵循 blrec 配置的
+  日志级别
+- 弹幕相关日志会带上房间号前缀，异常日志保留完整 traceback
+
 ## 2.1.0
 
 - 修复 HLS 录制在 init section 流顺序变化时的异常：改为按 `codec_type` 查找音视频流
